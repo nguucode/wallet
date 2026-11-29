@@ -1,4 +1,4 @@
-# Single source for Wallet's navigation and routes. The real nav (sidebar + tab bar) reads this file.
+# Single source for Wallet's navigation and routes.
 # One route tree serves both layouts. Layout is chosen by viewport width, never by route.
 #   web: >= 1024px, sidebar + top bar. app: < 1024px, tab bar + per-screen header.
 # label: Vietnamese UI text. id/route: English.
@@ -8,9 +8,8 @@ layouts:
   web: { minWidth: 1024, nav: sidebar, flows: page in content column, max-width 560 }
   app: { maxWidth: 1023, nav: tabBar, flows: full-screen, tab bar hidden }
 
-sidebarFooter: # web only: account, notifications and demo controls sit at the foot of the sidebar (no top bar since 2026-11-19)
+sidebarFooter: # web only: account and notifications sit at the foot of the sidebar (no top bar since 2026-11-19)
   - { id: notifications, label: Thông báo, route: "/notifications", badge: unread }
-  - { id: demo-controls, label: Demo controls, demo: true }
   - { id: avatar, label: Tài khoản, menu: [Hồ sơ, Bảo mật, Đăng xuất] }
 
 tabBar: # app only; Scan sits in the centre slot and is the largest target
@@ -36,7 +35,6 @@ sidebar: # web only
       - { id: security, label: Bảo mật, route: "/me/security" }
       - { id: profile, label: Hồ sơ và xác thực, route: "/me/profile" }
   - { id: support, label: Trợ giúp, route: "/support" }
-  - { id: product, label: Product, route: "/product", priority: P1, demo: true, note: "Case-study layer: renders spec/. Web only." }
 
 screens:
   # ── Home ─────────────────────────────────────────────
@@ -76,9 +74,9 @@ screens:
   - id: scan
     route: "/pay/scan"
     title: Quét mã
-    note: "Camera on app; on web and in demo, pick from a sample QR library or upload. Detects payload: wallet QR → /transfer/wallet, VietQR → /transfer/bank, merchant QR → /pay/merchant. Unknown → error state."
+    note: "Camera on app; on web, upload a QR image. Detects payload: wallet QR → /transfer/wallet, VietQR → /transfer/bank, merchant QR → /pay/merchant. Unknown → error state."
   - { id: pay-merchant, route: "/pay/merchant", title: Thanh toán, steps: [amount, confirm, auth, result], note: "amount is skipped when the QR carries a fixed amount." }
-  - { id: pay-code, route: "/pay/code", title: Mã thanh toán, note: "Rotating code (QR + barcode) with countdown, source picker, brightness hint. A cashier scan exists only as a store action for tests." }
+  - { id: pay-code, route: "/pay/code", title: Mã thanh toán, note: "Rotating code (QR + barcode) with countdown, source picker, brightness hint." }
 
   # ── Bills ────────────────────────────────────────────
   - { id: bills, route: "/bills", title: Hóa đơn, note: "Saved bills (due / paid / overdue) + biller categories. P0 biller category: Điện." }
@@ -114,11 +112,8 @@ screens:
   - { id: support-new, route: "/support/new", title: Liên hệ hỗ trợ, steps: [reason, details, sent], note: "Opened from a transaction (prefilled) or from /support." }
   - { id: support-case, route: "/support/:caseId", title: Yêu cầu hỗ trợ, priority: P1 }
 
-  # ── Demo / case-study layer ──────────────────────────
-  - { id: product, route: "/product", title: Product, priority: P1, demo: true }
   - { id: not-found, route: "*", title: Không tìm thấy trang }
 
 overlays: # not routes; can open over any screen
   - { id: auth-challenge, label: Xác thực giao dịch, note: "Sheet on app, dialog on web. PIN keypad or face match. See rules.md#step-up." }
   - { id: gate, label: Chặn giao dịch, note: "Explains why a money action is blocked and the single next step. See rules.md#gates." }
-  - { id: demo-controls, label: Demo controls, demo: true, note: "Sheet: viewer theme and sample PIN (US-FND-004). Simulations are store actions, mock-data.md#demo-controls." }

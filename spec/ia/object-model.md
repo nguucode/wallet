@@ -2,7 +2,7 @@
 
 Business rules are in [rules.md](rules.md). Sources for every regulatory field are in the vault research note `10-projects/wallet/research/2026-11-17-ewallet-domain-and-platform.md` (§1–2).
 
-The demo has **one signed-in Customer** (the persona). Everyone else (contacts, merchants, billers, banks) is a counterparty. Every object is front-end mock state; nothing is synced from a real system.
+There is **one signed-in Customer**. Everyone else (contacts, merchants, billers, banks) is a counterparty.
 
 ## Glossary: code term ↔ UI label
 
@@ -69,7 +69,7 @@ Contact ─0..1 hasWallet                contacts without a wallet cannot receiv
 | Object | Values |
 |---|---|
 | Customer.kycStatus | `unverified → verifying → verified → id_expiring → id_expired`. `verifying → unverified` on a failed match (with reason). `id_expiring` starts 30 days before idExpiry. |
-| Wallet.status | `active \| suspended \| locked \| closed` (exact four from TT 40 appendix). `suspended` when id_expired. `locked` by the user or by risk (P1). `closed` is never reached in the demo. |
+| Wallet.status | `active \| suspended \| locked \| closed` (exact four from TT 40 appendix). `suspended` when id_expired. `locked` by the user or by risk (P1). `closed` is out of scope. |
 | Transaction.type | `topup, withdraw, p2p_out, p2p_in, bank_transfer, qr_merchant, bill, refund` |
 | Transaction.status | see state machine below |
 | failureReason | `bank_declined, recipient_bank_rejected, timeout_reversed, biller_unavailable, merchant_cancelled, system_busy` (wallet-to-wallet) |
@@ -105,4 +105,4 @@ P1 adds `p2p_out: awaiting_claim → claimed | returned` (24h) for recipients wi
 ## Derived values
 
 - `available = balance − pendingOut` is the number on Home. When `pendingOut > 0`, Home shows a second line: "Đang xử lý: 1.200.000 ₫".
-- `LimitCounters` are computed from the current month's / day's transactions (see rules.md#limits). They are never edited directly; demo controls adjust them only by injecting transactions.
+- `LimitCounters` are computed from the current month's / day's transactions (see rules.md#limits). They are never edited directly.
