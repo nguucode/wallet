@@ -1,0 +1,31 @@
+name: wallet
+description: "Wallet: ví điện tử cho thị trường Việt Nam (prototype)."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  cupertino_icons: ^2.0.0
+  cupertino_ui: ^1.1.7
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: false
+  # Web can't use SF Pro (Apple's license), so web renders with Inter (OFL, fonts/Inter-OFL.txt).
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: fonts/Inter-Regular.ttf
+        - asset: fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: fonts/Inter-Bold.ttf
+          weight: 700

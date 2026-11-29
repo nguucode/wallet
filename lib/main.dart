@@ -1,0 +1,219 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
+import 'package:cupertino_ui/cupertino_ui.dart';
+
+import 'home.dart';
+import 'theme.dart';
+
+void main() => runApp(const WalletApp());
+
+/// Inside the app.ontheshore.biz hub (`?frame=1`) the hub draws the status bar,
+/// Dynamic Island and home indicator, so the app reserves iPhone 17 insets itself.
+final _inHubFrame = Uri.base.queryParameters['frame'] == '1';
+const _hubInsets = EdgeInsets.only(top: 62, bottom: 34);
+
+class WalletApp extends StatelessWidget {
+  const WalletApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Light and dark follow the system; UI is Vietnamese only.
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    final tk = dark ? Tokens.dark : Tokens.light;
+    return CupertinoApp(
+      title: 'Wallet',
+      debugShowCheckedModeBanner: false,
+      showPerformanceOverlay: const bool.fromEnvironment('PERF'),
+      locale: const Locale('vi'),
+      supportedLocales: const [Locale('vi')],
+      localizationsDelegates: GlobalCupertinoLocalizations.delegates,
+      theme: CupertinoThemeData(
+        primaryColor: tk.accent,
+        scaffoldBackgroundColor: tk.bg,
+        barBackgroundColor: tk.bg.withValues(alpha: .9),
+        textTheme: webTextTheme(tk.accent),
+      ),
+      builder: _inHubFrame
+          ? (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(padding: _hubInsets, viewPadding: _hubInsets),
+              child: child!,
+            )
+          : null,
+      home: const Shell(),
+    );
+  }
+}
+
+/// Tab bar from spec/ia/sitemap.yaml `tabBar`; Quét mã sits in the centre.
+const _tabs = [
+  (label: 'Trang chủ', icon: CupertinoIcons.house),
+  (label: 'Lịch sử', icon: CupertinoIcons.clock),
+  (label: 'Quét mã', icon: CupertinoIcons.qrcode_viewfinder),
+  (label: 'Thông báo', icon: CupertinoIcons.bell),
+  (label: 'Tôi', icon: CupertinoIcons.person_crop_circle),
+];
+
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final tk = Tokens.of(context);
+    return CupertinoPageScaffold(
+      child: Stack(
+        children: [
+          RepaintBoundary(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                const HomeScreen(),
+                for (final t in _tabs.skip(1)) _Placeholder(title: t.label),
+              ],
+            ),
+          ),
+          // iOS 26+ scroll-edge effect: content fades out under the status bar.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: MediaQuery.paddingOf(context).top + 20,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, .7, 1],
+                    colors: [
+                      tk.bg,
+                      tk.bg.withValues(alpha: .85),
+                      tk.bg.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _GlassTabBar(index: _tab, onTap: (i) => setState(() => _tab = i)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Floating Liquid Glass–style tab bar (iOS 26/27). Single blurred surface.
+class _GlassTabBar extends StatelessWidget {
+  const _GlassTabBar({required this.index, required this.onTap});
+  final int index;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tk = Tokens.of(context);
+    final bottom = math.max(MediaQuery.paddingOf(context).bottom - 13, 12.0);
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: bottom,
+      child: RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(32),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: Container(
+              height: 64,
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              decoration: BoxDecoration(
+                color: tk.glass,
+                borderRadius: BorderRadius.circular(32),
+                border: Border.all(color: tk.glassLine),
+              ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < _tabs.length; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == index,
+                        label: _tabs[i].label,
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onTap(i),
+                          child: Container(
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: i == index ? tk.accentTint : null,
+                              borderRadius: BorderRadius.circular(27),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                // Fixed box keeps labels on one baseline while Scan's icon is larger.
+                                SizedBox(
+                                  height: 28,
+                                  child: Icon(
+                                    _tabs[i].icon,
+                                    // Scan is the largest target (sitemap: emphasis center).
+                                    size: i == 2 ? 28 : 24,
+                                    color: i == index ? tk.accent : tk.fg,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _tabs[i].label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: i == index ? tk.accent : tk.fg,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Placeholder extends StatelessWidget {
+  const _Placeholder({required this.title});
+  final String title;
+  @override
+  Widget build(BuildContext context) {
+    final tk = Tokens.of(context);
+    return CustomScrollView(
+      slivers: [
+        CupertinoSliverNavigationBar(
+          largeTitle: Text(title),
+          border: null,
+          backgroundColor: tk.bg,
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Text('Đang dựng', style: TextStyle(color: tk.muted)),
+          ),
+        ),
+      ],
+    );
+  }
+}

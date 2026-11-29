@@ -1,10 +1,15 @@
-# Wallet — information architecture
+# Wallet
 
-Wallet is an e-wallet product for the Vietnamese market: one persona, two layouts (web ≥ 1024px, app shell < 1024px) on one route tree. This repo holds only its information architecture; status and decisions live in the vault (`10-projects/wallet/_context.md`).
+E-wallet prototype for the Vietnamese market. Flutter (Cupertino, iOS 27 look, iPhone 17 402×874), iOS + web, front-end with mock data only. The web build runs at https://wallet.ontheshore.biz and inside the prototype hub https://app.ontheshore.biz. Status and decisions live in the vault (`10-projects/wallet/_context.md`).
 
 ```
-spec/ia/sitemap.yaml      routes, nav for both layouts, flow steps, overlays
-spec/ia/object-model.md   glossary (code term ↔ UI label), objects, enums, transaction state machine
-spec/ia/rules.md          law-as-UI rules, gates, limits, step-up, fees, conventions
-spec/ia/persona.md        persona, reference data, edge cases, account states
+spec/ia/          information architecture: sitemap.yaml, object-model.md, rules.md, persona.md
+lib/              app (main.dart: hub contract + shell, theme.dart: tokens, Inter on web)
+web/_headers      only the hub may frame the app; noindex
+wrangler.jsonc    Cloudflare Workers static assets, custom domain wallet.ontheshore.biz
 ```
+
+- Run on iOS: `flutter run -d "iPhone 17"`
+- Web preview: `flutter build web --release`, then the `web` config in `.claude/launch.json` (port 5318); add `?frame=1` to see it as the hub does (62/34 insets).
+- Deploy: `flutter build web --release && npx wrangler@4 deploy`
+- Hub: add `{ "id": "wallet", "name": "Wallet", "url": "https://wallet.ontheshore.biz/" }` to `mobile-apps/site/apps.json`.

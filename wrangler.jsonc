@@ -1,0 +1,7 @@
+{
+  // Static Flutter web build on Cloudflare Workers static assets, like the hub and re-crm.
+  "name": "wallet",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./build/web" },
+  "routes": [{ "pattern": "wallet.ontheshore.biz", "custom_domain": true }]
+}

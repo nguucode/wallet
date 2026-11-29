@@ -1,0 +1,4 @@
+/*
+  Content-Security-Policy: frame-ancestors https://app.ontheshore.biz
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: strict-origin-when-cross-origin
