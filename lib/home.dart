@@ -1,221 +1,361 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import 'flow.dart';
 import 'format.dart';
-import 'mock.dart';
+import 'rules.dart';
+import 'screens/bills.dart';
+import 'screens/history.dart';
+import 'screens/money.dart';
+import 'screens/pay.dart';
+import 'screens/transfer.dart';
+import 'store.dart';
 import 'theme.dart';
+import 'ui.dart';
 
-/// Home (sitemap `home`): balance, shortcuts, bills due, recent recipients, recent activity.
-/// Every block shares one content edge: 20pt from the screen, 16pt inside a card.
-class HomeScreen extends StatefulWidget {
+/// Home (sitemap `home`): balance, shortcuts, gate, bills due, recent recipients, recent activity.
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-const _edge = 20.0;
-const _inset = 16.0;
-const _radius = 26.0;
-const _tabular = [FontFeature.tabularFigures()];
-
-class _HomeScreenState extends State<HomeScreen> {
-  bool _hidden = false;
 
   @override
   Widget build(BuildContext context) {
-    final tk = Tokens.of(context);
-    final bottom = MediaQuery.paddingOf(context).bottom + 64 + 32;
-    return CustomScrollView(
-      slivers: [
-        CupertinoSliverNavigationBar(
-          largeTitle: const Text('Chào, $customerFirstName'),
-          border: null,
-          backgroundColor: tk.bg,
-        ),
-        SliverPadding(
-          padding: EdgeInsets.only(top: 8, bottom: bottom),
-          sliver: SliverList.list(
-            children: [
-              _balance(tk),
-              const SizedBox(height: 12),
-              _shortcuts(tk),
-              _Header('Hóa đơn sắp đến hạn', tk: tk),
-              _Card(tk: tk, children: [_billRow(tk)]),
-              _Header('Chuyển gần đây', tk: tk),
-              _recipients(tk),
-              _Header('Hoạt động gần đây', tk: tk, action: 'Xem tất cả'),
-              _Card(
-                tk: tk,
-                children: [for (final t in recentActivity) _TxRow(t, tk: tk)],
+    return Watch(
+      builder: (context) {
+        final tk = Tokens.of(context);
+        final now = DateTime.now();
+        final gate = store.gate;
+        final due = store.bills
+            .where(
+              (b) =>
+                  b.status == BillStatus.due &&
+                  b.dueDate.difference(now).inDays <= 7,
+            )
+            .toList();
+        final seen = <String>{};
+        final recipients = [
+          for (final t in store.sorted)
+            if (t.type == TxType.p2pOut && seen.add(t.counterparty))
+              store.contacts.where((c) => c.name == t.counterparty).firstOrNull,
+        ].whereType<Contact>().take(6).toList();
+        // Edge case from persona.md: the 40-character name, to prove the rail truncates.
+        final longName = store.contacts
+            .where((c) => c.name.length > 35)
+            .firstOrNull;
+        if (longName != null && !recipients.contains(longName)) {
+          recipients.insert(recipients.length.clamp(0, 2), longName);
+        }
+        for (final c in store.contacts.where((c) => c.hasWallet)) {
+          if (recipients.length >= 6) break;
+          if (!recipients.contains(c)) recipients.add(c);
+        }
+        final bottom = MediaQuery.paddingOf(context).bottom + 64 + 32;
+        return CustomScrollView(
+          slivers: [
+            CupertinoSliverNavigationBar(
+              transitionBetweenRoutes: false,
+              largeTitle: Text('Chào, ${store.firstName}'),
+              border: null,
+              backgroundColor: tk.bg,
+            ),
+            SliverPadding(
+              padding: EdgeInsets.only(top: 8, bottom: bottom),
+              sliver: SliverList.list(
+                children: [
+                  _Balance(tk: tk),
+                  const SizedBox(height: 12),
+                  _Shortcuts(tk: tk),
+                  if (gate != null) ...[
+                    const SectionHeader('Cần xử lý'),
+                    _GateCard(gate),
+                  ],
+                  if (due.isNotEmpty) ...[
+                    SectionHeader(
+                      'Hóa đơn sắp đến hạn',
+                      action: 'Tất cả',
+                      onAction: () => openBills(context),
+                    ),
+                    WCard(
+                      children: [for (final b in due) _BillRow(b, now: now)],
+                    ),
+                  ],
+                  const SectionHeader('Chuyển gần đây'),
+                  _Recipients(recipients, tk: tk),
+                  SectionHeader(
+                    'Hoạt động gần đây',
+                    action: 'Xem tất cả',
+                    onAction: () => Nav.history(context),
+                  ),
+                  WCard(
+                    children: [
+                      for (final t in store.sorted.take(5))
+                        TxRow(t, onTap: () => openTxDetail(context, t)),
+                    ],
+                  ),
+                ],
               ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Balance extends StatelessWidget {
+  const _Balance({required this.tk});
+  final Tokens tk;
+  @override
+  Widget build(BuildContext context) {
+    final hidden = store.balanceHidden;
+    return WCard(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(inset, 14, 4, inset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Số dư khả dụng',
+                    style: TextStyle(fontSize: 15, color: tk.muted),
+                  ),
+                  const Spacer(),
+                  CupertinoButton(
+                    minimumSize: const Size(44, 44),
+                    padding: EdgeInsets.zero,
+                    onPressed: store.toggleBalance,
+                    child: Icon(
+                      hidden ? CupertinoIcons.eye_slash : CupertinoIcons.eye,
+                      size: 22,
+                      color: tk.muted,
+                      semanticLabel: hidden ? 'Hiện số dư' : 'Ẩn số dư',
+                    ),
+                  ),
+                ],
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  hidden ? '••••••• ₫' : vnd(store.available),
+                  style: TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.6,
+                    color: tk.fg,
+                    fontFeatures: tabular,
+                  ),
+                ),
+              ),
+              if (store.pendingOut > 0) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(CupertinoIcons.clock, size: 15, color: tk.warn),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Đang xử lý: ${hidden ? '•••' : vnd(store.pendingOut)}',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: tk.warn,
+                        fontFeatures: tabular,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _balance(Tokens tk) => _Card(
-    tk: tk,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(_inset, 14, 4, _inset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  'Số dư khả dụng',
-                  style: TextStyle(fontSize: 15, color: tk.muted),
-                ),
-                const Spacer(),
-                CupertinoButton(
-                  minimumSize: const Size(44, 44),
-                  padding: EdgeInsets.zero,
-                  onPressed: () => setState(() => _hidden = !_hidden),
-                  child: Icon(
-                    _hidden ? CupertinoIcons.eye_slash : CupertinoIcons.eye,
-                    size: 22,
-                    color: tk.muted,
-                    semanticLabel: _hidden ? 'Hiện số dư' : 'Ẩn số dư',
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              _hidden ? '••••••• ₫' : vnd(available),
-              style: TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.6,
-                color: tk.fg,
-                fontFeatures: _tabular,
-              ),
-            ),
-            if (pendingOut > 0) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Icon(CupertinoIcons.clock, size: 15, color: tk.warn),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Đang xử lý: ${_hidden ? '•••' : vnd(pendingOut)}',
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: tk.warn,
-                      fontFeatures: _tabular,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
+class _Shortcuts extends StatelessWidget {
+  const _Shortcuts({required this.tk});
+  final Tokens tk;
+
+  @override
+  Widget build(BuildContext context) {
+    // Money actions stop at the gate first (rules.md#gates); browsing bills is never gated.
+    Future<void> gated(void Function(BuildContext) open) async {
+      if (await passGate(context) && context.mounted) open(context);
+    }
+
+    final items = [
+      ('Quét mã', CupertinoIcons.qrcode_viewfinder, () => gated(openScan)),
+      ('Mã thanh toán', CupertinoIcons.barcode, () => gated(openPaymentCode)),
+      ('Nạp tiền', CupertinoIcons.plus, () => gated(openTopup)),
+      ('Rút tiền', CupertinoIcons.arrow_up_to_line, () => gated(openWithdraw)),
+      (
+        'Chuyển tiền',
+        CupertinoIcons.arrow_right_arrow_left,
+        () => gated(openTransfer),
       ),
-    ],
-  );
-
-  static const _shortcutItems = [
-    (label: 'Quét mã', icon: CupertinoIcons.qrcode_viewfinder),
-    (label: 'Mã thanh toán', icon: CupertinoIcons.barcode),
-    (label: 'Nạp tiền', icon: CupertinoIcons.plus),
-    (label: 'Rút tiền', icon: CupertinoIcons.arrow_up_to_line),
-    (label: 'Chuyển tiền', icon: CupertinoIcons.arrow_right_arrow_left),
-    (label: 'Hóa đơn', icon: CupertinoIcons.doc_text),
-  ];
-
-  Widget _shortcuts(Tokens tk) => _Card(
-    tk: tk,
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          childAspectRatio: 1.25,
-          children: [
-            for (final s in _shortcutItems)
-              CupertinoButton(
-                padding: EdgeInsets.zero,
-                onPressed: () {},
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: tk.accentTint,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(s.icon, size: 22, color: tk.accent),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      s.label,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: tk.fg,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
-
-  Widget _billRow(Tokens tk) => Padding(
-    padding: const EdgeInsets.all(_inset),
-    child: Row(
+      ('Hóa đơn', CupertinoIcons.doc_text, () => openBills(context)),
+    ];
+    return WCard(
       children: [
-        _IconDisc(CupertinoIcons.bolt_fill, color: tk.warn, tk: tk),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            childAspectRatio: 1.25,
             children: [
-              Text(billDue.biller, style: _title(tk)),
-              const SizedBox(height: 2),
-              Text(vnd(billDue.amount), style: _sub(tk)),
-              Text(billDue.due, style: _sub(tk).copyWith(color: tk.warn)),
+              for (final (label, icon, onTap) in items)
+                CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: onTap,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: tk.accentTint,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(icon, size: 22, color: tk.accent),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: tk.fg,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        CupertinoButton.tinted(
-          sizeStyle: CupertinoButtonSize.small,
-          onPressed: () {},
-          child: const Text('Thanh toán'),
+      ],
+    );
+  }
+}
+
+class _GateCard extends StatelessWidget {
+  const _GateCard(this.gate);
+  final Gate gate;
+  @override
+  Widget build(BuildContext context) {
+    final tk = Tokens.of(context);
+    final (title, body, action) = gateText[gate]!;
+    return WCard(
+      children: [
+        Pad(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconDisc(
+                    CupertinoIcons.exclamationmark_shield_fill,
+                    color: tk.warn,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(title, style: titleStyle(tk))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(body, style: subStyle(tk)),
+              if (action != null) ...[
+                const SizedBox(height: 12),
+                SecondaryButton(
+                  action,
+                  onPressed: () => gate == Gate.noSource
+                      ? Nav.linkSource(context)
+                      : Nav.onboarding(context),
+                ),
+              ],
+            ],
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
+}
 
-  Widget _recipients(Tokens tk) => SizedBox(
+class _BillRow extends StatelessWidget {
+  const _BillRow(this.b, {required this.now});
+  final Bill b;
+  final DateTime now;
+  @override
+  Widget build(BuildContext context) {
+    final tk = Tokens.of(context);
+    final days = DateTime(
+      b.dueDate.year,
+      b.dueDate.month,
+      b.dueDate.day,
+    ).difference(DateTime(now.year, now.month, now.day)).inDays;
+    return Padding(
+      padding: const EdgeInsets.all(inset),
+      child: Row(
+        children: [
+          IconDisc(CupertinoIcons.bolt_fill, color: tk.warn),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(b.biller.name, style: titleStyle(tk)),
+                const SizedBox(height: 2),
+                Text(vnd(b.amount), style: subStyle(tk)),
+                Text(
+                  'Hạn ${two(b.dueDate.day)}/${two(b.dueDate.month)} · ${days <= 0 ? 'hôm nay' : 'còn $days ngày'}',
+                  style: subStyle(tk).copyWith(color: tk.warn),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          CupertinoButton.tinted(
+            sizeStyle: CupertinoButtonSize.small,
+            onPressed: () => openBill(context, b),
+            child: const Text('Thanh toán'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Recipients extends StatelessWidget {
+  const _Recipients(this.people, {required this.tk});
+  final List<Contact> people;
+  final Tokens tk;
+  @override
+  Widget build(BuildContext context) => SizedBox(
     height: 96,
     child: ListView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: _edge - 6),
+      padding: const EdgeInsets.symmetric(horizontal: edge - 6),
       children: [
-        for (final r in recentRecipients)
+        for (final c in people)
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            onPressed: () {},
+            onPressed: () async {
+              if (await passGate(context) && context.mounted) {
+                openTransferWallet(context, contact: c);
+              }
+            },
             child: SizedBox(
               width: 64,
               child: Column(
                 children: [
-                  _Avatar(initials: r.initials, size: 56, tk: tk),
+                  Avatar(c.initials, size: 56),
                   const SizedBox(height: 6),
                   Text(
-                    r.name,
+                    c.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -226,179 +366,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
       ],
-    ),
-  );
-}
-
-TextStyle _title(Tokens tk) =>
-    TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: tk.fg);
-TextStyle _sub(Tokens tk) => TextStyle(fontSize: 15, color: tk.muted);
-
-class _TxRow extends StatelessWidget {
-  const _TxRow(this.t, {required this.tk});
-  final Tx t;
-  final Tokens tk;
-
-  @override
-  Widget build(BuildContext context) {
-    // Truth line: every non-final or reversed transaction says its state in words.
-    final (String? status, Color statusColor) = switch (t.status) {
-      TxStatus.success => (null, tk.muted),
-      TxStatus.pending => ('Đang xử lý', tk.warn),
-      TxStatus.failed => ('Không thành công · đã hoàn tiền', tk.danger),
-      TxStatus.refunded => ('Đã hoàn tiền', tk.muted),
-    };
-    final moneyIn = t.amount > 0;
-    return CupertinoButton(
-      padding: EdgeInsets.zero,
-      onPressed: () {},
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _inset, vertical: 12),
-        child: Row(
-          children: [
-            _IconDisc(t.icon, color: tk.accent, tk: tk),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _title(tk),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    status ?? t.subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: _sub(tk).copyWith(color: statusColor),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              vnd(t.amount, sign: true),
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                fontFeatures: _tabular,
-                color: moneyIn ? tk.positive : tk.fg,
-                decoration: t.status == TxStatus.failed
-                    ? TextDecoration.lineThrough
-                    : null,
-                decorationColor: tk.muted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.tk, required this.children});
-  final Tokens tk;
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(horizontal: _edge),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: tk.card,
-      borderRadius: BorderRadius.circular(_radius),
-    ),
-    child: Column(
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0)
-            Container(
-              height: .5,
-              margin: const EdgeInsets.only(left: _inset + 40 + 12),
-              color: tk.line,
-            ),
-          children[i],
-        ],
-      ],
-    ),
-  );
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text, {required this.tk, this.action});
-  final String text;
-  final String? action;
-  final Tokens tk;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(_edge + 4, 24, _edge - 4, 8),
-    child: Row(
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: tk.fg,
-            ),
-          ),
-        ),
-        const Spacer(),
-        if (action != null)
-          CupertinoButton(
-            minimumSize: const Size(44, 32),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            onPressed: () {},
-            child: Text(
-              action!,
-              style: TextStyle(fontSize: 15, color: tk.accent),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-class _IconDisc extends StatelessWidget {
-  const _IconDisc(this.icon, {required this.color, required this.tk});
-  final IconData icon;
-  final Color color;
-  final Tokens tk;
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 40,
-    height: 40,
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .12),
-      shape: BoxShape.circle,
-    ),
-    child: Icon(icon, size: 20, color: color),
-  );
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.initials, required this.size, required this.tk});
-  final String initials;
-  final double size;
-  final Tokens tk;
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: tk.accentTint, shape: BoxShape.circle),
-    child: Text(
-      initials,
-      style: TextStyle(
-        color: tk.accent,
-        fontWeight: FontWeight.w600,
-        fontSize: size * .36,
-      ),
     ),
   );
 }

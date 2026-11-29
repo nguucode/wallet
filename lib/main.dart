@@ -3,8 +3,16 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import 'flow.dart';
 import 'home.dart';
+import 'screens/history.dart';
+import 'screens/me.dart';
+import 'screens/notifications.dart';
+import 'screens/onboarding.dart';
+import 'screens/pay.dart';
+import 'store.dart';
 import 'theme.dart';
+import 'ui.dart';
 
 void main() => runApp(const WalletApp());
 
@@ -41,7 +49,10 @@ class WalletApp extends StatelessWidget {
               child: child!,
             )
           : null,
-      home: const Shell(),
+      // Signed out (onboarding or after Đăng xuất) the app root is the onboarding flow.
+      home: Watch(
+        builder: (_) => store.signedIn ? const Shell() : const OnboardingFlow(),
+      ),
     );
   }
 }
@@ -65,6 +76,28 @@ class _ShellState extends State<Shell> {
   int _tab = 0;
 
   @override
+  void initState() {
+    super.initState();
+    Nav.txDetail = openTxDetail;
+    Nav.linkSource = openLinkSource;
+    Nav.limits = openLimits;
+    Nav.onboarding = openOnboarding;
+    Nav.history = (context) {
+      Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+      setState(() => _tab = 1);
+    };
+  }
+
+  Future<void> _select(int i) async {
+    // Quét mã opens full screen over the shell instead of becoming a tab page.
+    if (i == 2) {
+      if (await passGate(context) && mounted) openScan(context);
+      return;
+    }
+    setState(() => _tab = i);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tk = Tokens.of(context);
     return CupertinoPageScaffold(
@@ -73,9 +106,12 @@ class _ShellState extends State<Shell> {
           RepaintBoundary(
             child: IndexedStack(
               index: _tab,
-              children: [
-                const HomeScreen(),
-                for (final t in _tabs.skip(1)) _Placeholder(title: t.label),
+              children: const [
+                HomeScreen(),
+                HistoryTab(),
+                SizedBox(),
+                NotificationsTab(),
+                MeTab(),
               ],
             ),
           ),
@@ -102,7 +138,10 @@ class _ShellState extends State<Shell> {
               ),
             ),
           ),
-          _GlassTabBar(index: _tab, onTap: (i) => setState(() => _tab = i)),
+          Watch(
+            builder: (_) =>
+                _GlassTabBar(index: _tab, unread: store.unread, onTap: _select),
+          ),
         ],
       ),
     );
@@ -111,8 +150,12 @@ class _ShellState extends State<Shell> {
 
 /// Floating Liquid Glass–style tab bar (iOS 26/27). Single blurred surface.
 class _GlassTabBar extends StatelessWidget {
-  const _GlassTabBar({required this.index, required this.onTap});
-  final int index;
+  const _GlassTabBar({
+    required this.index,
+    required this.unread,
+    required this.onTap,
+  });
+  final int index, unread;
   final ValueChanged<int> onTap;
 
   @override
@@ -143,7 +186,9 @@ class _GlassTabBar extends StatelessWidget {
                       child: Semantics(
                         button: true,
                         selected: i == index,
-                        label: _tabs[i].label,
+                        label: i == 3 && unread > 0
+                            ? '${_tabs[i].label}, $unread chưa đọc'
+                            : _tabs[i].label,
                         excludeSemantics: true,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
@@ -160,11 +205,24 @@ class _GlassTabBar extends StatelessWidget {
                                 // Fixed box keeps labels on one baseline while Scan's icon is larger.
                                 SizedBox(
                                   height: 28,
-                                  child: Icon(
-                                    _tabs[i].icon,
-                                    // Scan is the largest target (sitemap: emphasis center).
-                                    size: i == 2 ? 28 : 24,
-                                    color: i == index ? tk.accent : tk.fg,
+                                  width: 44,
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Icon(
+                                        _tabs[i].icon,
+                                        // Scan is the largest target (sitemap: emphasis center).
+                                        size: i == 2 ? 28 : 24,
+                                        color: i == index ? tk.accent : tk.fg,
+                                      ),
+                                      if (i == 3 && unread > 0)
+                                        Positioned(
+                                          top: -4,
+                                          right: 0,
+                                          child: _Badge(unread),
+                                        ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -194,26 +252,26 @@ class _GlassTabBar extends StatelessWidget {
   }
 }
 
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.title});
-  final String title;
+class _Badge extends StatelessWidget {
+  const _Badge(this.n);
+  final int n;
   @override
-  Widget build(BuildContext context) {
-    final tk = Tokens.of(context);
-    return CustomScrollView(
-      slivers: [
-        CupertinoSliverNavigationBar(
-          largeTitle: Text(title),
-          border: null,
-          backgroundColor: tk.bg,
-        ),
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(
-            child: Text('Đang dựng', style: TextStyle(color: tk.muted)),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 18),
+    height: 18,
+    padding: const EdgeInsets.symmetric(horizontal: 5),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: Tokens.badge,
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Text(
+      '$n',
+      style: const TextStyle(
+        fontSize: 11,
+        color: Color(0xFFFFFFFF),
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }

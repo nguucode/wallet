@@ -52,3 +52,6 @@ app.*.map.json
 
 ._*
 .claude/.cc-writes/
+
+# Wrangler local cache
+.wrangler/
