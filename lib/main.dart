@@ -162,6 +162,24 @@ class _GlassTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tk = Tokens.of(context);
     final bottom = math.max(MediaQuery.paddingOf(context).bottom - 13, 12.0);
+    // UITabBar behaviour: labels keep their size, and at Accessibility text
+    // sizes a long press shows the item in the large content viewer.
+    final large = axText(context);
+    OverlayEntry? viewer;
+    void showViewer(int i) {
+      viewer = OverlayEntry(
+        builder: (_) =>
+            _LargeContent(icon: _tabs[i].icon, label: _tabs[i].label),
+      );
+      Overlay.of(context).insert(viewer!);
+    }
+
+    void hideViewer(int i) {
+      viewer?.remove();
+      viewer = null;
+      onTap(i);
+    }
+
     return Positioned(
       left: 16,
       right: 16,
@@ -171,80 +189,134 @@ class _GlassTabBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(32),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(
-              height: 64,
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              decoration: BoxDecoration(
-                color: tk.glass,
-                borderRadius: BorderRadius.circular(32),
-                border: Border.all(color: tk.glassLine),
-              ),
-              child: Row(
-                children: [
-                  for (var i = 0; i < _tabs.length; i++)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: i == index,
-                        label: i == 3 && unread > 0
-                            ? '${_tabs[i].label}, $unread chưa đọc'
-                            : _tabs[i].label,
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => onTap(i),
-                          child: Container(
-                            height: 54,
-                            decoration: BoxDecoration(
-                              color: i == index ? tk.accentTint : null,
-                              borderRadius: BorderRadius.circular(27),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                // Fixed box keeps labels on one baseline while Scan's icon is larger.
-                                SizedBox(
-                                  height: 28,
-                                  width: 44,
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    alignment: Alignment.center,
-                                    children: [
-                                      Icon(
-                                        _tabs[i].icon,
-                                        // Scan is the largest target (sitemap: emphasis center).
-                                        size: i == 2 ? 28 : 24,
-                                        color: i == index ? tk.accent : tk.fg,
-                                      ),
-                                      if (i == 3 && unread > 0)
-                                        Positioned(
-                                          top: -4,
-                                          right: 0,
-                                          child: _Badge(unread),
+            child: MediaQuery.withNoTextScaling(
+              child: Container(
+                height: 64,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  color: tk.glass,
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: tk.glassLine),
+                ),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < _tabs.length; i++)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: i == index,
+                          label: i == 3 && unread > 0
+                              ? '${_tabs[i].label}, $unread chưa đọc'
+                              : _tabs[i].label,
+                          excludeSemantics: true,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onTap(i),
+                            onLongPressStart: large
+                                ? (_) => showViewer(i)
+                                : null,
+                            onLongPressEnd: large ? (_) => hideViewer(i) : null,
+                            child: Container(
+                              height: 54,
+                              decoration: BoxDecoration(
+                                color: i == index ? tk.accentTint : null,
+                                borderRadius: BorderRadius.circular(27),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  // Fixed box keeps labels on one baseline while Scan's icon is larger.
+                                  SizedBox(
+                                    height: 28,
+                                    width: 44,
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      alignment: Alignment.center,
+                                      children: [
+                                        Icon(
+                                          _tabs[i].icon,
+                                          // Scan is the largest target (sitemap: emphasis center).
+                                          size: i == 2 ? 28 : 24,
+                                          color: i == index ? tk.accent : tk.fg,
                                         ),
-                                    ],
+                                        if (i == 3 && unread > 0)
+                                          Positioned(
+                                            top: -4,
+                                            right: 0,
+                                            child: _Badge(unread),
+                                          ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _tabs[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: i == index ? tk.accent : tk.fg,
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _tabs[i].label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: i == index ? tk.accent : tk.fg,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The iOS large content viewer: a centred HUD with the item's icon and label
+/// at the user's text size, shown while a tab is long-pressed.
+class _LargeContent extends StatelessWidget {
+  const _LargeContent({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) {
+    final tk = Tokens.of(context);
+    return IgnorePointer(
+      child: Center(
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 180, maxWidth: 300),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: tk.card,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 24,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 64, color: tk.fg),
+              const SizedBox(height: 12),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: tk.fg,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ],
           ),
         ),
       ),

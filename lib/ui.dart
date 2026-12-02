@@ -12,6 +12,11 @@ const inset = 16.0;
 const radius = 26.0;
 const tabular = [FontFeature.tabularFigures()];
 
+/// True at the Accessibility text sizes (AX1 and up), where iOS stacks
+/// side-by-side label/value rows instead of squeezing them.
+bool axText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(17) >= 28;
+
 TextStyle titleStyle(Tokens tk) =>
     TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: tk.fg);
 TextStyle subStyle(Tokens tk) => TextStyle(fontSize: 15, color: tk.muted);
@@ -160,35 +165,46 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tk = Tokens.of(context);
+    final header = Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: tk.fg,
+        ),
+      ),
+    );
+    final button = action == null
+        ? null
+        : CupertinoButton(
+            minimumSize: const Size(44, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: onAction,
+            child: Text(
+              action!,
+              style: TextStyle(fontSize: 15, color: tk.accent),
+            ),
+          );
+    // At AX sizes the action drops under the header so the header keeps the full width.
+    final stack = button != null && axText(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(edge + 4, 24, edge - 4, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                text,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: tk.fg,
-                ),
-              ),
+      child: stack
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                header,
+                Transform.translate(offset: const Offset(-4, 0), child: button),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: header),
+                ?button,
+              ],
             ),
-          ),
-          if (action != null)
-            CupertinoButton(
-              minimumSize: const Size(44, 32),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              onPressed: onAction,
-              child: Text(
-                action!,
-                style: TextStyle(fontSize: 15, color: tk.accent),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -245,6 +261,8 @@ class Avatar extends StatelessWidget {
       decoration: BoxDecoration(color: tk.accentTint, shape: BoxShape.circle),
       child: Text(
         initials,
+        textScaler:
+            TextScaler.noScaling, // a picture stand-in inside a fixed disc
         style: TextStyle(
           color: tk.accent,
           fontWeight: FontWeight.w600,
@@ -277,6 +295,15 @@ class Row2 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tk = Tokens.of(context);
+    // At AX sizes a text value (amount, date, pill) drops under the title;
+    // controls and icons stay trailing.
+    final stack =
+        axText(context) &&
+        trailing != null &&
+        trailing is! Icon &&
+        trailing is! CupertinoSwitch &&
+        trailing is! CupertinoButton &&
+        trailing is! CupertinoActivityIndicator;
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: inset, vertical: 12),
       child: Row(
@@ -301,10 +328,14 @@ class Row2 extends StatelessWidget {
                     style: subStyle(tk).copyWith(color: subtitleColor),
                   ),
                 ],
+                if (stack) ...[const SizedBox(height: 2), trailing!],
               ],
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          if (trailing != null && !stack) ...[
+            const SizedBox(width: 8),
+            trailing!,
+          ],
           if (onTap != null && chevron) ...[
             const SizedBox(width: 6),
             Icon(CupertinoIcons.chevron_forward, size: 16, color: tk.muted),
@@ -337,27 +368,33 @@ class DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tk = Tokens.of(context);
+    final labelText = Text(label, style: subStyle(tk).copyWith(fontSize: 17));
+    final stack = axText(context);
+    final valueText = Text(
+      value,
+      textAlign: stack ? TextAlign.left : TextAlign.right,
+      style: TextStyle(
+        fontSize: 17,
+        color: valueColor ?? tk.fg,
+        fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+        fontFeatures: tabular,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: inset, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: subStyle(tk).copyWith(fontSize: 17)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 17,
-                color: valueColor ?? tk.fg,
-                fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
-                fontFeatures: tabular,
-              ),
+      child: stack
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [labelText, const SizedBox(height: 2), valueText],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                labelText,
+                const SizedBox(width: 16),
+                Expanded(child: valueText),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

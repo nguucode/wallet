@@ -410,18 +410,28 @@ class _SheetFrame extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: double.infinity,
-              height: 56,
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: double.infinity,
+                minHeight: 56,
+              ),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: tk.fg,
+                  Padding(
+                    // Clears Hủy so a large-text title wraps instead of sliding under it.
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 88,
+                      vertical: 8,
+                    ),
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: tk.fg,
+                      ),
                     ),
                   ),
                   Positioned(
@@ -497,6 +507,8 @@ class _PinPadState extends State<PinPad> {
               child ??
               Text(
                 label,
+                // Like the system passcode keypad, digits keep their size.
+                textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w400,
@@ -528,8 +540,8 @@ class _PinPadState extends State<PinPad> {
             ],
           ),
         ),
-        SizedBox(
-          height: 44,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
           child: Center(
             child: Text(
               widget.message ?? '',

@@ -95,6 +95,7 @@ class _BankMono extends StatelessWidget {
       ),
       child: Text(
         mono,
+        textScaler: TextScaler.noScaling, // a logo stand-in inside a fixed disc
         style: TextStyle(
           fontSize: mono.length > 3 ? 10 : 12,
           fontWeight: FontWeight.w700,

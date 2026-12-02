@@ -115,11 +115,12 @@ class _Balance extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    'Số dư khả dụng',
-                    style: TextStyle(fontSize: 15, color: tk.muted),
+                  Expanded(
+                    child: Text(
+                      'Số dư khả dụng',
+                      style: TextStyle(fontSize: 15, color: tk.muted),
+                    ),
                   ),
-                  const Spacer(),
                   CupertinoButton(
                     minimumSize: const Size(44, 44),
                     padding: EdgeInsets.zero,
@@ -153,12 +154,14 @@ class _Balance extends StatelessWidget {
                   children: [
                     Icon(CupertinoIcons.clock, size: 15, color: tk.warn),
                     const SizedBox(width: 5),
-                    Text(
-                      'Đang xử lý: ${hidden ? '•••' : vnd(store.pendingOut)}',
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: tk.warn,
-                        fontFeatures: tabular,
+                    Flexible(
+                      child: Text(
+                        'Đang xử lý: ${hidden ? '•••' : vnd(store.pendingOut)}',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: tk.warn,
+                          fontFeatures: tabular,
+                        ),
                       ),
                     ),
                   ],
@@ -195,45 +198,49 @@ class _Shortcuts extends StatelessWidget {
       ),
       ('Hóa đơn', CupertinoIcons.doc_text, () => openBills(context)),
     ];
+    // Cells size to their label; from AX3 a word like "Chuyển" no longer fits a third of the card.
+    final cols = MediaQuery.textScalerOf(context).scale(13) >= 30 ? 2 : 3;
     return WCard(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            childAspectRatio: 1.25,
+          child: Column(
             children: [
-              for (final (label, icon, onTap) in items)
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: onTap,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: tk.accentTint,
-                          shape: BoxShape.circle,
+              for (var r = 0; r < items.length; r += cols)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (label, icon, onTap) in items.skip(r).take(cols))
+                      Expanded(
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+                          onPressed: onTap,
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: tk.accentTint,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(icon, size: 22, color: tk.accent),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: tk.fg,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: Icon(icon, size: 22, color: tk.accent),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: tk.fg,
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
             ],
           ),
@@ -297,6 +304,12 @@ class _BillRow extends StatelessWidget {
       b.dueDate.month,
       b.dueDate.day,
     ).difference(DateTime(now.year, now.month, now.day)).inDays;
+    final stack = axText(context);
+    final pay = CupertinoButton.tinted(
+      sizeStyle: CupertinoButtonSize.small,
+      onPressed: () => openBill(context, b),
+      child: const Text('Thanh toán'),
+    );
     return Padding(
       padding: const EdgeInsets.all(inset),
       child: Row(
@@ -314,15 +327,11 @@ class _BillRow extends StatelessWidget {
                   'Hạn ${two(b.dueDate.day)}/${two(b.dueDate.month)} · ${days <= 0 ? 'hôm nay' : 'còn $days ngày'}',
                   style: subStyle(tk).copyWith(color: tk.warn),
                 ),
+                if (stack) ...[const SizedBox(height: 8), pay],
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          CupertinoButton.tinted(
-            sizeStyle: CupertinoButtonSize.small,
-            onPressed: () => openBill(context, b),
-            child: const Text('Thanh toán'),
-          ),
+          if (!stack) ...[const SizedBox(width: 8), pay],
         ],
       ),
     );
@@ -334,38 +343,45 @@ class _Recipients extends StatelessWidget {
   final List<Contact> people;
   final Tokens tk;
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 96,
-    child: ListView(
+  Widget build(BuildContext context) {
+    // Name column widens with text size so a large-text name still shows more than two letters.
+    final w = (MediaQuery.textScalerOf(context).scale(12) / 12 * 64).clamp(
+      64.0,
+      112.0,
+    );
+    return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: edge - 6),
-      children: [
-        for (final c in people)
-          CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            onPressed: () async {
-              if (await passGate(context) && context.mounted) {
-                openTransferWallet(context, contact: c);
-              }
-            },
-            child: SizedBox(
-              width: 64,
-              child: Column(
-                children: [
-                  Avatar(c.initials, size: 56),
-                  const SizedBox(height: 6),
-                  Text(
-                    c.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: tk.fg),
-                  ),
-                ],
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final c in people)
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              onPressed: () async {
+                if (await passGate(context) && context.mounted) {
+                  openTransferWallet(context, contact: c);
+                }
+              },
+              child: SizedBox(
+                width: w,
+                child: Column(
+                  children: [
+                    Avatar(c.initials, size: 56),
+                    const SizedBox(height: 6),
+                    Text(
+                      c.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: tk.fg),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

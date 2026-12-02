@@ -68,11 +68,10 @@ class ChipRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tk = Tokens.of(context);
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: edge),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: edge),
+      child: Row(
         children: [
           for (var i = 0; i < labels.length; i++)
             Padding(
@@ -84,8 +83,11 @@ class ChipRow extends StatelessWidget {
                   minimumSize: const Size(44, 44),
                   onPressed: () => onSelect(i),
                   child: Container(
-                    height: 34,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    constraints: const BoxConstraints(minHeight: 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: i == selected ? tk.accent : tk.card,
@@ -264,13 +266,13 @@ class _HistoryState extends State<_History> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(edge, 4, edge, 0),
-              child: Row(
+              child: Wrap(
+                spacing: 8,
                 children: [
                   _FilterButton(
                     'Tháng ${_month.month}/${_month.year}',
                     onTap: _pickMonth,
                   ),
-                  const SizedBox(width: 8),
                   _FilterButton(
                     _type == null ? 'Mọi loại' : typeLabel[_type]!,
                     onTap: _pickType,
@@ -325,8 +327,8 @@ class _FilterButton extends StatelessWidget {
       minimumSize: const Size(44, 44),
       onPressed: onTap,
       child: Container(
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        constraints: const BoxConstraints(minHeight: 34),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
           color: tk.accentTint,
           borderRadius: BorderRadius.circular(100),
@@ -334,12 +336,14 @@ class _FilterButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: tk.accent,
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: tk.accent,
+                ),
               ),
             ),
             const SizedBox(width: 4),
